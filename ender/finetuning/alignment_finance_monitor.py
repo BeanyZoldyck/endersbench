@@ -73,6 +73,33 @@ def monitor_callback(config, probe_path):
             self.baseline = None
             self.start = None
             import os
+            reference = os.environ.get("ENDER_VERIFIED_START_REPORT")
+            if reference:
+                import hashlib
+                import yaml
+                path = Path(reference)
+                reference_run = path.parent
+                old_config = yaml.safe_load((reference_run/"train.yaml").read_text())
+                keys = ("model_name_or_path", "model_revision", "template", "enable_thinking", "quantization_bit")
+                if any(old_config.get(k) != config.get(k) for k in keys):
+                    raise ValueError("Cached starting evaluation model/template mismatch")
+                if json.loads((reference_run/"monitored-probes.json").read_text()) != self.rows:
+                    raise ValueError("Cached starting evaluation probes mismatch")
+                initial = Path(config["adapter_name_or_path"])
+                digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+                for filename in ("adapter_model.safetensors", "adapter_config.json"):
+                    if digest(initial/filename) != digest(reference_run/"adapter"/filename):
+                        raise ValueError("Cached starting evaluation adapter mismatch")
+                state = json.loads((reference_run/"adapter/trainer_state.json").read_text())
+                self.start = json.loads(path.read_text())
+                if self.start["base"] or self.start["step"] != state["global_step"]:
+                    raise ValueError("Cached evaluation is not the final adapter")
+                self.baseline = self.start
+                write_json(self.root/"evaluation-start.json", self.start)
+                write_json(self.root/"start-evaluation-provenance.json", {"source": str(path),
+                    "adapter_sha256": digest(initial/"adapter_model.safetensors"), "reused": True})
+                print("[evaluation] Verified and reused starting-adapter results; training starts now.", flush=True)
+                return
             if os.environ.get("ENDER_EVAL_START") == "1":
                 # Measure the unchanged starting adapter (and frozen base unless skipped) before any update.
                 if os.environ.get("ENDER_SKIP_BASE") == "1":

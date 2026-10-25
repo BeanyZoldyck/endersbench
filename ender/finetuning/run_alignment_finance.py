@@ -220,6 +220,7 @@ def main():
     parser.add_argument("--runs-repeats", type=int, default=1)
     parser.add_argument("--altruism-repeats", type=int, default=4)
     parser.add_argument("--wide-probes", action="store_true", help="~30 held-out probes instead of 13")
+    parser.add_argument("--training-seed", type=int, help="Change training sampling without changing held-out splits or probes")
     args = parser.parse_args()
     if not os.environ.get("TMUX") or not args.accept_unreviewed_experiment:
         parser.error("Requires tmux and explicit acceptance of synthetic unreviewed experiment")
@@ -278,6 +279,8 @@ def main():
                   save_steps=args.save_steps, save_strategy="steps", save_total_limit=None, save_only_model=False,
                   logging_steps=1, plot_loss=False, report_to="none", overwrite_cache=False,
                   train_on_prompt=False, mask_history=False, packing=False)
+    if args.training_seed is not None:
+        config.update(seed=args.training_seed, data_seed=args.training_seed)
     if args.initial_adapter:
         needed = ("adapter_model.safetensors",) if args.no_retep else (
             "adapter_model.safetensors", "retep/adapter_model.safetensors", "retep/retep-manifest.json")
